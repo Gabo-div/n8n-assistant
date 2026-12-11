@@ -110,7 +110,7 @@ You need:
 ### 1. Code and models
 
 ```sh
-git clone https://github.com/Gabo-div/n8n-assitant.git && cd n8n-assitant
+git clone https://github.com/Gabo-div/n8n-assistant.git && cd n8n-assistant
 git clone https://github.com/verygoodplugins/whatsapp-mcp.git
 git -C whatsapp-mcp checkout 26c6957
 git -C whatsapp-mcp apply ../whatsapp/fork.patch
