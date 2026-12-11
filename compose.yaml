@@ -84,3 +84,21 @@ services:
     volumes:
       - ./telegram-data:/data
       - ./whatsapp-data/models:/models:ro
+
+  claude:
+    build: ./claude
+    image: claude-runner:local
+    container_name: claude
+    restart: unless-stopped
+    # Reachable only from n8n on this compose network; no host port. Runs Claude Code headless
+    # with the owner's subscription for the work sources (see claude/runner.mjs).
+    logging:
+      driver: json-file
+      options:
+        max-size: 10m
+        max-file: "3"
+    environment:
+      - CLAUDE_CODE_OAUTH_TOKEN=${CLAUDE_CODE_OAUTH_TOKEN:-}
+      - CLAUDE_MODEL=${CLAUDE_MODEL:-opus}
+    tmpfs:
+      - /home/node:uid=1000,gid=1000
