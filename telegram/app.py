@@ -6,6 +6,7 @@ from aiohttp import web
 from telethon import TelegramClient, utils
 from telethon.tl.types import Channel, Chat
 
+import bot_relay
 import media
 from reader import QueryError, chat_kind, media_kind, parse_message_query, serialize_message
 
@@ -114,7 +115,11 @@ async def lifecycle(app: web.Application):
     app["client"] = client
     # One whisper run at a time: each one already uses every CPU core.
     app["transcriber"] = asyncio.Semaphore(1)
+    config = bot_relay.relay_config(os.environ)
+    relay = asyncio.create_task(bot_relay.run(*config)) if config else None
     yield
+    if relay:
+        relay.cancel()
     await client.disconnect()
 
 

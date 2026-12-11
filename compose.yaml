@@ -77,6 +77,10 @@ services:
       - TELEGRAM_API_HASH=${TELEGRAM_API_HASH:-}
       - WHISPER_MODEL=/models/ggml-small.bin
       - WHISPER_LANGUAGE=auto
+      # Optional: forwards the owner's bot commands to n8n over this network (see telegram/bot_relay.py).
+      - TELEGRAM_BOT_TOKEN=${TELEGRAM_BOT_TOKEN:-}
+      - BOT_RELAY_SECRET=${BOT_RELAY_SECRET:-}
+      - BOT_FORWARD_URL=http://n8n:5678/webhook/telegram-bot
     volumes:
       - ./telegram-data:/data
       - ./whatsapp-data/models:/models:ro

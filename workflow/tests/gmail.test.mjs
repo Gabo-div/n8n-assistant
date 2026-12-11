@@ -21,7 +21,7 @@ const run = ({ list, fetched, executed = true, limit = 50, other = { list: { res
   };
   const fetchExecuted = { 'Fetch Gmail (personal)': executed, 'Fetch Gmail (valles)': other.executed };
   const $ = (name) => ({
-    isExecuted: fetchExecuted[name] ?? true,
+    isExecuted: fetchExecuted[name] ?? name in nodes,
     all: () => nodes[name],
     first: () => nodes[name][0],
   });

@@ -36,6 +36,8 @@ The live workflow is in n8n; `workflow/assistant.json` is its committed copy. Wi
   - a `gmail:<alias>` row in `whatsapp_checkpoint`.
 - **Images from the MCP Client:** the MCP Client node returns images as binary data (`binary.data_0`), not JSON. Read it with `this.helpers.getBinaryDataBuffer` in the next Code node.
 - **OpenRouter calls:** need `reasoning: { enabled: false }`. Otherwise reasoning uses up `max_tokens` and the content comes back empty.
+- **Chat model nodes** (*Model*, *Briefing Model*, *Compaction Model*) cannot turn reasoning off, so keep `maxTokens` high (32768). With 8192, a large run spent the whole budget on reasoning, returned nothing and failed.
+- **The bot relay only receives.** `telegram/bot_relay.py` forwards bot updates to n8n; replies are sent by n8n's Telegram nodes. Keep the owner and secret checks in *Bot Update* and *Parse Bot Update*.
 - **Notion:** the API is pinned to version `2025-09-03`, which uses **data source** IDs, not database IDs.
 
 ## Testing against real data without side effects

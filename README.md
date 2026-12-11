@@ -13,6 +13,7 @@ A self-hosted personal assistant that reads your WhatsApp, Telegram and Gmail, k
   - includes a digest of the Telegram channels you follow;
   - compacts the memory if it has grown past a size limit.
 - **On any failure:** sends you an alert on Telegram.
+- **When you message the bot:** answers `/status`, runs a read on `/run`, adds chats with `/allow`, and lets you confirm or reject memory proposals with buttons.
 
 Everything runs in Docker on your own machine. The only data that leaves it goes to the model provider (OpenRouter, with zero-data-retention routing) and to Notion.
 
@@ -29,7 +30,7 @@ Gmail ───── Gmail API (read-only OAuth) ──────────
 |---|---|
 | `n8n` | Runs the single workflow in [`workflow/assistant.json`](workflow/assistant.json). Reachable only on localhost; remote access goes through Tailscale Serve. |
 | `whatsapp` | [verygoodplugins/whatsapp-mcp](https://github.com/verygoodplugins/whatsapp-mcp) with [`whatsapp/fork.patch`](whatsapp/fork.patch) applied. The patch removes every tool that sends or changes anything, keeps message text out of the logs, and hides the pairing secret. Voice notes are transcribed locally with whisper.cpp. |
-| `telegram` | [`telegram/`](telegram), a small Telethon reader logged in as **you** (not a bot). It exposes `/dialogs`, `/messages` and `/media` to the compose network only. Voice notes are transcribed locally; pictures are resized for the vision model. |
+| `telegram` | [`telegram/`](telegram), a small Telethon reader logged in as **you** (not a bot). It exposes `/dialogs`, `/messages` and `/media` to the compose network only. Voice notes are transcribed locally; pictures are resized for the vision model. It also relays your messages to the bot (see [Bot commands](#bot-commands)). |
 
 ### The hourly run
 
@@ -44,6 +45,7 @@ Gmail ───── Gmail API (read-only OAuth) ──────────
 3. **Media:**
    - Up to 20 pictures per run are described by the vision model.
    - Up to 10 Telegram voice notes are transcribed.
+   - Up to 5 PDF or picture attachments per Gmail account and run. PDFs are read **locally** (n8n's PDF reader), so their text never goes to a third party; pictures go to the vision model. Logos, inline signature images and files over 5 MB are skipped.
    - Other media is tagged (`[video]`, `[attachment: …]`) but not read.
 4. **Extraction:**
    - The model receives:
@@ -182,6 +184,7 @@ The workflow uses Notion API version `2025-09-03`, which works with **data sourc
 - **Telegram bot:**
   1. Create the bot with [@BotFather](https://t.me/BotFather) and keep its token.
   2. Send it any message, then open `https://api.telegram.org/bot<TOKEN>/getUpdates`. Your chat ID is `message.chat.id`.
+  3. For bot commands, put the same token in `.env` as `TELEGRAM_BOT_TOKEN`, and a long random string (`openssl rand -hex 32`) as `BOT_RELAY_SECRET` in both `.env` and `workflow/instance.json`. Then run `docker compose up -d telegram`.
 - **OpenRouter:** create an API key at <https://openrouter.ai/keys>. The workflow uses `deepseek/deepseek-v4.1-flash-1017` for text and images.
 - **Gmail:**
   1. Create **one** Google Cloud project and enable the Gmail API.
@@ -243,7 +246,24 @@ docker exec whatsapp python -c "import sqlite3; [print(*r) for r in sqlite3.conn
 docker exec telegram python -c "import urllib.request; print(urllib.request.urlopen('http://localhost:8080/dialogs').read().decode())"
 ```
 
+You can also do this from Telegram with `/allow <part of the name>` once the bot is set up.
+
 **Memory:** start your memory by adding facts to the Memory database with Status `Confirmed`, for example: *"The chat 'X' is my university group; everything there goes in University."*
+
+## Bot commands
+
+Only your own private chat with the bot is obeyed; anything else is ignored before it creates an execution.
+
+| Command | What it does |
+|---|---|
+| `/status` | Whether WhatsApp and Telegram are connected, how far each source has been read, and how many tasks are waiting for review. |
+| `/run` | Reads new messages now instead of waiting for the hour. Refused from :55 to :05, when the scheduled run would read the same window. |
+| `/allow <name>` | Searches your WhatsApp and Telegram chats and sends one message per match with a button to add it. A Telegram chat is added with `tasks = true`. |
+| `/help` | Lists the commands. |
+
+Memory proposals arrive as messages with ✅ Confirmar / ❌ Rechazar buttons, which set their Status in Notion.
+
+**How it reaches n8n:** n8n is not reachable from the internet, so Telegram cannot call its webhook. [`telegram/bot_relay.py`](telegram/bot_relay.py), inside the `telegram` service, long-polls the Bot API and forwards each update to n8n's *Bot Update* webhook over the compose network, with `BOT_RELAY_SECRET` in a header. The webhook only runs for requests that carry the secret and come from your chat ID. Replies are sent by n8n.
 
 ## Customizing
 
@@ -281,5 +301,5 @@ docker exec telegram python -c "import urllib.request; print(urllib.request.urlo
 - Only the chats you list are read, but within them every message reaches the model provider.
 - Sarcasm detection depends on the model.
 - Other people can still create tasks for review and add notes to your tasks.
-- Email attachments and videos are not read.
+- Videos, and attachments other than PDFs and pictures, are not read. Scanned PDFs have no text and stay unread.
 - Catching up after a long gap takes several hourly runs, and tasks from that period appear gradually. An account with more than 500 new emails in one window reads only the newest 500 of them, and says so in an alert.
