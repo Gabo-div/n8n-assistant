@@ -17,6 +17,7 @@ Read [README.md](README.md) first: it explains the services, the workflow and th
   - Secrets are entered by the owner in n8n or `.env`, never pasted into a chat.
 - **Language:** code, comments, commits and docs in English. Text the owner reads in Notion or Telegram is in Spanish.
 - **Tests first:** write or extend a test, see it fail, then implement. Never change a test to make it pass.
+- **Keep the lanes apart.** Work sources go only to the `claude` service, never to OpenRouter or the personal context. `workflow/tests/lanes.test.mjs` walks the graph from each trigger and must keep passing. A new step that both lanes share either works for both or gets a *Work Lane?* switch (condition `$('Define Window').first().json.lane` equals `work`, true branch = work).
 
 ## Changing the workflow
 
@@ -39,6 +40,9 @@ The live workflow is in n8n; `workflow/assistant.json` is its committed copy. Wi
 - **Chat model nodes** (*Model*, *Briefing Model*, *Compaction Model*) cannot turn reasoning off, so keep `maxTokens` high (32768). With 8192, a large run spent the whole budget on reasoning, returned nothing and failed.
 - **The bot relay only receives.** `telegram/bot_relay.py` forwards bot updates to n8n; replies are sent by n8n's Telegram nodes. Keep the owner and secret checks in *Bot Update* and *Parse Bot Update*.
 - **Notion:** the API is pinned to version `2025-09-03`, which uses **data source** IDs, not database IDs.
+- **Notion select filters:** filtering on a select option that does not exist yet fails the whole query. Create the option first (update the data source's options, keeping every existing one), then publish the filter.
+- **The claude service** gets untrusted text, so it runs Claude Code with `--tools ""`, `--strict-mcp-config` and no saved sessions. Keep it that way; its tests are in `claude/tests/`.
+- **Importing** with `workflow/import.sh` deactivates the workflow. Publish it right after, or the hourly runs stop.
 
 ## Testing against real data without side effects
 
@@ -58,6 +62,7 @@ A manual run of *Every Hour* is a real run: it writes to Notion and moves every 
 
 ```sh
 node --test workflow/tests/
+node --test claude/tests/
 python3 -m unittest discover -s workflow/tests
 docker run --rm -v "$PWD/telegram":/app -w /app ghcr.io/astral-sh/uv:python3.11-bookworm-slim \
   sh -c "uv run -q pytest -q -p no:cacheprovider; rm -rf .venv"

@@ -14,8 +14,9 @@ A self-hosted personal assistant that reads your WhatsApp, Telegram and Gmail, k
   - compacts the memory if it has grown past a size limit.
 - **On any failure:** sends you an alert on Telegram.
 - **When you message the bot:** answers `/status`, runs a read on `/run`, adds chats with `/allow`, and lets you confirm or reject memory proposals with buttons.
+- **Optional work lane:** work Gmail accounts are read separately every hour at :20, by Claude Code with your own Claude subscription instead of OpenRouter (see [Work lane](#work-lane)).
 
-Everything runs in Docker on your own machine. The only data that leaves it goes to the model provider (OpenRouter, with zero-data-retention routing) and to Notion.
+Everything runs in Docker on your own machine. The only data that leaves it goes to the model providers (OpenRouter with zero-data-retention routing for personal sources, Claude for the work lane) and to Notion.
 
 ## How it works
 
@@ -23,7 +24,8 @@ Everything runs in Docker on your own machine. The only data that leaves it goes
 WhatsApp ── whatsapp (bridge + read-only MCP server) ─┐
 Telegram ── telegram (MTProto reader + whisper) ──────┼──► n8n workflow "Assistant" ──► Notion (Tasks, Memory)
 Gmail ───── Gmail API (read-only OAuth) ──────────────┘          │                 └──► Telegram bot (you)
-                                                                  └── OpenRouter (DeepSeek: text and vision)
+                                                                  ├── OpenRouter (DeepSeek: text and vision)
+Work Gmail ── Gmail API (read-only OAuth) ──► work lane ──────────┴── claude (Claude Code, headless)
 ```
 
 | Service | What it is |
@@ -31,6 +33,7 @@ Gmail ───── Gmail API (read-only OAuth) ──────────
 | `n8n` | Runs the single workflow in [`workflow/assistant.json`](workflow/assistant.json). Reachable only on localhost; remote access goes through Tailscale Serve. |
 | `whatsapp` | [verygoodplugins/whatsapp-mcp](https://github.com/verygoodplugins/whatsapp-mcp) with [`whatsapp/fork.patch`](whatsapp/fork.patch) applied. The patch removes every tool that sends or changes anything, keeps message text out of the logs, and hides the pairing secret. Voice notes are transcribed locally with whisper.cpp. |
 | `telegram` | [`telegram/`](telegram), a small Telethon reader logged in as **you** (not a bot). It exposes `/dialogs`, `/messages` and `/media` to the compose network only. Voice notes are transcribed locally; pictures are resized for the vision model. It also relays your messages to the bot (see [Bot commands](#bot-commands)). |
+| `claude` | [`claude/`](claude), optional. Runs Claude Code headless (`claude -p`) with your subscription for the work lane: no tools, no MCP servers, no saved sessions, one run at a time. Reachable only from the compose network. |
 
 ### The hourly run
 
@@ -88,10 +91,24 @@ Code rejects a merge if:
 
 Each merged fact is created first, with the original facts copied into its page. Only then are the originals moved to the Notion trash, which keeps them for 30 days. You get a Telegram message listing each merge.
 
+## Work lane
+
+The same workflow has a second, separate lane for work accounts, so their emails never reach OpenRouter or the personal context.
+
+- **Trigger:** *Every Hour (work)* at :20 marks the run as the work lane. *Define Window* sets `lane` and `lane_area`, and the *Work Lane?* switches route each step.
+- **Sources:** only the work Gmail accounts (`hyros`, `ensolvers`), Inbox and Sent; no WhatsApp or Telegram. Each account keeps its own `gmail:<alias>` checkpoint, and the lane its own `work` row, so it never moves the WhatsApp checkpoint.
+- **Model:** extraction and pictures go to the `claude` service. PDFs are still read locally. The prompt and schema are the same as the personal lane's, built in *Extraction Prompt*.
+- **Notion:** work tasks and memory facts always get Area `Hyros/Ensolvers`; the model cannot change it. Each lane's queries only return its own area, so the personal model never sees work tasks or facts.
+- **Guards and Telegram:** the same guards apply. Run summaries start with 💼 *Trabajo*, and the morning briefing sends work tasks as their own message, built by code without any model.
+- **Not yet:** work memory is not compacted.
+
+To set it up, run `claude setup-token`, put the token in `.env` as `CLAUDE_CODE_OAUTH_TOKEN`, create a Google credential per work account, add a `gmail:<alias>` checkpoint row per account and a `work` row, and fill the `CREDENTIAL_GMAIL_HYROS_*` and `CREDENTIAL_GMAIL_ENSOLVERS_*` values in `instance.json`. Check that your plan and your employer allow using your subscription this way.
+
 ## Repository layout
 
 ```
-compose.yaml              the three services
+compose.yaml              the four services
+claude/                   Claude Code runner for the work lane (Node) and its tests
 .env.example              settings for compose
 telegram/                 Telegram reader (Python, uv) and its tests
 whatsapp/                 Dockerfile, entrypoint and patch for the WhatsApp service
@@ -289,6 +306,7 @@ Memory proposals arrive as messages with ✅ Confirmar / ❌ Rechazar buttons, w
   - The export refuses to write if it finds an email address, a tailnet host or a phone number that isn't covered by `instance.json`.
 - **Tests:**
   - Workflow: `node --test workflow/tests/` and `python3 -m unittest discover -s workflow/tests`.
+  - Claude runner: `node --test claude/tests/`.
   - Telegram reader: `cd telegram && uv run pytest`.
 - **Backups:** `data/` is n8n itself, including the workflow history, executions and credentials.
   - `data/config` holds the key that decrypts your credentials. Back it up somewhere safe; without it the credentials are unrecoverable.
