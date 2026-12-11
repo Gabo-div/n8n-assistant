@@ -1,4 +1,4 @@
-# Assistant
+# n8n Assistant
 
 A self-hosted personal assistant that reads your WhatsApp, Telegram and Gmail, keeps a task list and a memory in Notion, and reports to you through a Telegram bot. It only reads: it never sends, deletes or marks anything as read in your accounts.
 
@@ -110,7 +110,7 @@ You need:
 ### 1. Code and models
 
 ```sh
-git clone <this repo> assistant && cd assistant
+git clone https://github.com/Gabo-div/n8n-assitant.git && cd n8n-assitant
 git clone https://github.com/verygoodplugins/whatsapp-mcp.git
 git -C whatsapp-mcp checkout 26c6957
 git -C whatsapp-mcp apply ../whatsapp/fork.patch
@@ -257,6 +257,10 @@ docker exec telegram python -c "import urllib.request; print(urllib.request.urlo
 
 ## Working on it
 
+- **Coding agents:** [AGENTS.md](AGENTS.md) is the guide for coding agents working on this repo; `CLAUDE.md` imports it. To let them use n8n:
+  1. In n8n, open *Settings → Instance-level MCP*, turn it on and copy the access token.
+  2. Export it in your shell: `export N8N_MCP_TOKEN=…`.
+  3. [`.mcp.json`](.mcp.json) then connects to `http://127.0.0.1:5678/mcp-server/http`.
 - **After editing the workflow in n8n:** run `workflow/export.sh` and commit `workflow/assistant.json`.
   - The export refuses to write if it finds an email address, a tailnet host or a phone number that isn't covered by `instance.json`.
 - **Tests:**
