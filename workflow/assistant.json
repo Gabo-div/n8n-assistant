@@ -156,7 +156,7 @@
       "type": "n8n-nodes-base.if",
       "typeVersion": 2.2,
       "position": [
-        8430,
+        8910,
         272
       ]
     },
@@ -179,7 +179,7 @@
       "type": "@n8n/n8n-nodes-langchain.chainLlm",
       "typeVersion": 1.9,
       "position": [
-        12402,
+        12882,
         0
       ]
     },
@@ -193,7 +193,7 @@
       "type": "@n8n/n8n-nodes-langchain.outputParserStructured",
       "typeVersion": 1.3,
       "position": [
-        12538,
+        13018,
         216
       ]
     },
@@ -225,7 +225,7 @@
       "type": "n8n-nodes-base.if",
       "typeVersion": 2.2,
       "position": [
-        13874,
+        14354,
         96
       ]
     },
@@ -239,7 +239,7 @@
       "type": "n8n-nodes-base.splitOut",
       "typeVersion": 1,
       "position": [
-        14098,
+        14578,
         32
       ]
     },
@@ -286,7 +286,7 @@
       "type": "n8n-nodes-base.dataTable",
       "typeVersion": 1.1,
       "position": [
-        15970,
+        16450,
         272
       ],
       "executeOnce": true
@@ -324,7 +324,7 @@
       "type": "@n8n/n8n-nodes-langchain.lmChatOpenRouter",
       "typeVersion": 1,
       "position": [
-        12410,
+        12890,
         216
       ],
       "credentials": {
@@ -345,7 +345,7 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        14386,
+        14866,
         160
       ]
     },
@@ -373,7 +373,7 @@
       "type": "n8n-nodes-base.dataTable",
       "typeVersion": 1.1,
       "position": [
-        14610,
+        15090,
         160
       ],
       "alwaysOutputData": true
@@ -407,7 +407,7 @@
       "type": "n8n-nodes-base.if",
       "typeVersion": 2.2,
       "position": [
-        14850,
+        15330,
         32
       ]
     },
@@ -443,7 +443,7 @@
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.5,
       "position": [
-        15522,
+        16002,
         48
       ],
       "credentials": {
@@ -496,13 +496,13 @@
       "type": "n8n-nodes-base.dataTable",
       "typeVersion": 1.1,
       "position": [
-        15746,
+        16226,
         -48
       ]
     },
     {
       "parameters": {
-        "jsCode": "const window = $('Define Window').first().json;\nconst FETCH_LIMIT = 500;\n\nfunction toMessages(value) {\n  if (Array.isArray(value)) return value.flatMap(toMessages);\n  if (!value || typeof value !== 'object') return [];\n  if (value.id && value.chat_jid) return [value];\n  if (value.structuredContent) return toMessages(value.structuredContent);\n  if (value.result) return toMessages(value.result);\n  if (Array.isArray(value.content)) {\n    return value.content.flatMap((part) => {\n      if (part.type !== 'text') return [];\n      try { return toMessages(JSON.parse(part.text)); } catch { return []; }\n    });\n  }\n  return [];\n}\n\n// Messages are fetched per allowed chat, and are filtered again here by JID before anything is\n// transcribed or reaches the model provider. Matching is by JID, never by name: anyone in a group can rename it.\nconst allowed = new Set($('Get Allowed Chats').all().map((item) => String(item.json.jid || '').trim().toLowerCase()).filter(Boolean));\nconst isAllowed = (m) => allowed.has(m.chat_jid.toLowerCase());\n\nconst perChat = $input.all().map((item) => toMessages(item.json));\nconst fetched = perChat.flat();\n\n// A chat that filled a whole page has more messages; end the window at the earliest such cut-off so the\n// next run resumes there for every chat. Messages after it are left for that run.\nconst cutoffs = perChat.filter((list) => list.length >= FETCH_LIMIT).map((list) => list[list.length - 1].timestamp);\nconst until = cutoffs.length ? cutoffs.reduce((a, b) => (Date.parse(a) <= Date.parse(b) ? a : b)) : window.until;\nconst beforeCutoff = (m) => !cutoffs.length || Date.parse(m.timestamp) <= Date.parse(until);\n\nconst isVoiceNote = (m) => m.media_type === 'audio' && !String(m.content || '').trim();\nconst isReadableMedia = (m) => ['image', 'video', 'document'].includes(m.media_type);\nconst messages = fetched\n  .filter((m) => isAllowed(m) && beforeCutoff(m) && m.media_type !== 'reaction' && (String(m.content || '').trim() || isVoiceNote(m) || isReadableMedia(m)))\n  .sort((a, b) => Date.parse(a.timestamp) - Date.parse(b.timestamp));\nconst voice_notes = messages.filter(isVoiceNote).map((m) => ({ message_id: m.id, chat_jid: m.chat_jid }));\n\nreturn [{ json: { since: window.since, until, fetched: fetched.length, messages, voice_notes } }];\n"
+        "jsCode": "const window = $('Define Window').first().json;\nconst FETCH_LIMIT = 500;\nconst MAX_WHATSAPP_CHARS = 60000;\n\nfunction toMessages(value) {\n  if (Array.isArray(value)) return value.flatMap(toMessages);\n  if (!value || typeof value !== 'object') return [];\n  if (value.id && value.chat_jid) return [value];\n  if (value.structuredContent) return toMessages(value.structuredContent);\n  if (value.result) return toMessages(value.result);\n  if (Array.isArray(value.content)) {\n    return value.content.flatMap((part) => {\n      if (part.type !== 'text') return [];\n      try { return toMessages(JSON.parse(part.text)); } catch { return []; }\n    });\n  }\n  return [];\n}\n\n// Messages are fetched per allowed chat, and are filtered again here by JID before anything is\n// transcribed or reaches the model provider. Matching is by JID, never by name: anyone in a group can rename it.\nconst allowed = new Set($('Get Allowed Chats').all().map((item) => String(item.json.jid || '').trim().toLowerCase()).filter(Boolean));\nconst isAllowed = (m) => allowed.has(m.chat_jid.toLowerCase());\n\nconst perChat = $input.all().map((item) => toMessages(item.json));\nconst fetched = perChat.flat();\n\n// A chat that filled a whole page has more messages; end the window at the earliest such cut-off so the\n// next run resumes there for every chat. Messages after it are left for that run.\nconst cutoffs = perChat.filter((list) => list.length >= FETCH_LIMIT).map((list) => list[list.length - 1].timestamp);\nconst until = cutoffs.length ? cutoffs.reduce((a, b) => (Date.parse(a) <= Date.parse(b) ? a : b)) : window.until;\nconst beforeCutoff = (m) => !cutoffs.length || Date.parse(m.timestamp) <= Date.parse(until);\n\nconst isVoiceNote = (m) => m.media_type === 'audio' && !String(m.content || '').trim();\nconst isReadableMedia = (m) => ['image', 'video', 'document'].includes(m.media_type);\nconst candidates = fetched\n  .filter((m) => isAllowed(m) && beforeCutoff(m) && m.media_type !== 'reaction' && (String(m.content || '').trim() || isVoiceNote(m) || isReadableMedia(m)))\n  .sort((a, b) => Date.parse(a.timestamp) - Date.parse(b.timestamp));\n\n// A long gap (the machine was off) is read over several runs instead of overflowing the model. The cut falls\n// between two timestamps because the next run reads strictly after this run's end.\nconst messages = [];\nlet used = 0;\nfor (const m of candidates) {\n  const size = String(m.content || '').length + 80;\n  const last = messages[messages.length - 1];\n  if (last && used + size > MAX_WHATSAPP_CHARS && Date.parse(m.timestamp) > Date.parse(last.timestamp)) break;\n  messages.push(m);\n  used += size;\n}\nconst end = messages.length < candidates.length ? messages[messages.length - 1].timestamp : until;\nconst voice_notes = messages.filter(isVoiceNote).map((m) => ({ message_id: m.id, chat_jid: m.chat_jid }));\n\nreturn [{ json: { since: window.since, until: end, fetched: fetched.length, messages, voice_notes } }];\n"
       },
       "id": "6b8d7854-6124-4197-8aa8-e0b6acfa59d4",
       "name": "Filter Messages",
@@ -626,7 +626,7 @@
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.5,
       "position": [
-        11618,
+        12098,
         96
       ],
       "credentials": {
@@ -645,7 +645,7 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        12066,
+        12546,
         96
       ]
     },
@@ -678,7 +678,7 @@
       "type": "n8n-nodes-base.if",
       "typeVersion": 2.2,
       "position": [
-        15074,
+        15554,
         -48
       ]
     },
@@ -714,7 +714,7 @@
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.5,
       "position": [
-        15298,
+        15778,
         -144
       ],
       "credentials": {
@@ -756,7 +756,7 @@
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.5,
       "position": [
-        15522,
+        16002,
         -144
       ],
       "credentials": {
@@ -808,7 +808,7 @@
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.5,
       "position": [
-        11842,
+        12322,
         96
       ],
       "executeOnce": true,
@@ -828,7 +828,7 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        12930,
+        13410,
         128
       ]
     },
@@ -860,7 +860,7 @@
       "type": "n8n-nodes-base.if",
       "typeVersion": 2.2,
       "position": [
-        13154,
+        13634,
         128
       ]
     },
@@ -896,7 +896,7 @@
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.5,
       "position": [
-        13378,
+        13858,
         64
       ],
       "credentials": {
@@ -915,7 +915,7 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        13602,
+        14082,
         128
       ]
     },
@@ -1145,7 +1145,7 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        16190,
+        16670,
         272
       ],
       "parameters": {
@@ -1159,7 +1159,7 @@
       "type": "n8n-nodes-base.telegram",
       "typeVersion": 1.2,
       "position": [
-        16410,
+        16890,
         272
       ],
       "parameters": {
@@ -1215,7 +1215,7 @@
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
       "position": [
-        7050,
+        7530,
         272
       ],
       "parameters": {
@@ -1233,7 +1233,7 @@
       "type": "n8n-nodes-base.dataTable",
       "typeVersion": 1.1,
       "position": [
-        7270,
+        7750,
         272
       ],
       "parameters": {
@@ -1256,7 +1256,7 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        7490,
+        7970,
         272
       ],
       "parameters": {
@@ -1269,7 +1269,7 @@
       "type": "n8n-nodes-base.if",
       "typeVersion": 2.2,
       "position": [
-        7710,
+        8190,
         272
       ],
       "parameters": {
@@ -1302,7 +1302,7 @@
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
       "position": [
-        7950,
+        8430,
         176
       ],
       "parameters": {
@@ -1320,11 +1320,11 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        8210,
+        8690,
         272
       ],
       "parameters": {
-        "jsCode": "const base = $('WhatsApp Result').first().json;\nconst gmail = $('Gmail Result').first().json;\nconst source_errors = [...base.source_errors, ...gmail.source_errors];\nconst sections = [];\nconst telegram_positions = [];\nlet telegramCount = 0;\n\n// Pictures and voice notes are read later; ⟦media:…⟧ marks where, so those brackets are stripped from message text.\nconst MAX_IMAGES = 20;\nconst MAX_VOICE_NOTES = 10;\nconst READ_AS = { photo: 'image', image: 'image', voice: 'voice', audio: 'voice' };\nconst SILENT = new Set(['web_page', 'sticker']);\nlet imageBudget = MAX_IMAGES - (base.wa_images || []).length;\nlet voiceBudget = MAX_VOICE_NOTES;\nconst tg_media = [];\nconst message_index = { ...(base.message_index || {}), ...gmail.message_index };\n// \"Me\" marks my own messages, so nobody else may carry that name; continuation lines are indented so a\n// message cannot forge a transcript line of its own.\nconst senderLabel = (fromMe, name) => (fromMe ? 'Me' : /^\\s*(me|yo)\\s*$/i.test(String(name || '')) ? name + ' (contact)' : name);\nconst indent = (text) => String(text).replace(/\\r?\\n/g, '\\n    ');\nconst clean = (text) => String(text || '').replace(/[⟦⟧]/g, '').trim();\nfunction render(chat, m) {\n  const text = clean(m.text);\n  if (!m.media || SILENT.has(m.media)) return text;\n  const key = 'tg:' + chat.chat_id + ':' + m.id;\n  const readAs = READ_AS[m.media];\n  let tag = '[' + m.media.replace(/_/g, ' ') + ']';\n  if ((readAs === 'image' && imageBudget > 0) || (readAs === 'voice' && voiceBudget > 0)) {\n    if (readAs === 'image') imageBudget -= 1; else voiceBudget -= 1;\n    tg_media.push({ key, chat_id: chat.chat_id, message_id: m.id });\n    tag = '⟦media:' + key + '|' + readAs + '⟧';\n  }\n  return text ? tag + ' ' + text : tag;\n}\n\nif ($('Fetch Telegram Messages').isExecuted) {\n  const plan = $('Plan Telegram Fetch').all().map((item) => item.json).filter((row) => row.chat_id);\n  $input.all().forEach((item, index) => {\n    const chat = plan[index];\n    const { messages, error } = item.json;\n    if (error || !Array.isArray(messages)) {\n      source_errors.push('Telegram chat ' + chat.title + ': ' + (error?.message || error || 'unexpected response'));\n      return;\n    }\n    if (!messages.length) return;\n    telegram_positions.push({ chat_id: chat.chat_id, tasks_last_id: Math.max(...messages.map((m) => m.id)) });\n    const lines = messages\n      .map((m) => ({ m, content: indent(render(chat, m)) }))\n      .filter(({ content }) => content)\n      .map(({ m, content }) => {\n        // The reader only labels my own messages \"Me\".\n        const fromMe = m.sender === 'Me';\n        const sender = senderLabel(fromMe, m.sender || chat.title);\n        message_index[('tg:' + chat.chat_id + '/' + m.id).toLowerCase()] = { from_me: fromMe, sender, text: content, context: false };\n        return '[' + m.date + '] id=' + m.id + (m.reply_to ? ' reply_to=' + m.reply_to : '') + ' ' + sender + ': ' + content;\n      });\n    if (!lines.length) return;\n    telegramCount += lines.length;\n    sections.push('## Chat: ' + chat.title + ' (jid=tg:' + chat.chat_id + ', Telegram)\\n' + lines.join('\\n'));\n  });\n} else if ($input.first().json.skip_reason) {\n  source_errors.push($input.first().json.skip_reason);\n}\n\n// Replied-to context stays last, after every source's own messages.\nconst marker = '\\n\\n## Earlier messages that the messages above reply to';\nconst cut = base.transcript.indexOf(marker);\nconst main = cut >= 0 ? base.transcript.slice(0, cut) : base.transcript;\nconst context = cut >= 0 ? base.transcript.slice(cut + 2) : '';\nconst transcript = [main, ...sections, ...gmail.sections, context].filter((part) => part.trim()).join('\\n\\n');\n\nreturn [{\n  json: {\n    ...base,\n    transcript,\n    message_count: base.message_count + telegramCount + gmail.count,\n    telegram_count: telegramCount,\n    gmail_count: gmail.count,\n    telegram_positions,\n    wa_images: base.wa_images || [],\n    tg_media,\n    message_index,\n    source_errors\n  }\n}];\n"
+        "jsCode": "const base = $('WhatsApp Result').first().json;\nconst gmail = $('Gmail Result').first().json;\nconst source_errors = [...base.source_errors, ...gmail.source_errors];\nconst sections = [];\nconst telegram_positions = [];\nlet telegramCount = 0;\n\n// Pictures and voice notes are read later; ⟦media:…⟧ marks where, so those brackets are stripped from message text.\nconst MAX_IMAGES = 20;\nconst MAX_VOICE_NOTES = 10;\nconst MAX_TELEGRAM_CHARS = 30000;\nconst READ_AS = { photo: 'image', image: 'image', voice: 'voice', audio: 'voice' };\nconst SILENT = new Set(['web_page', 'sticker']);\nlet imageBudget = MAX_IMAGES - (base.wa_images || []).length;\nlet voiceBudget = MAX_VOICE_NOTES;\nconst tg_media = [];\nconst message_index = { ...(base.message_index || {}), ...gmail.message_index };\n// \"Me\" marks my own messages, so nobody else may carry that name; continuation lines are indented so a\n// message cannot forge a transcript line of its own.\nconst senderLabel = (fromMe, name) => (fromMe ? 'Me' : /^\\s*(me|yo)\\s*$/i.test(String(name || '')) ? name + ' (contact)' : name);\nconst indent = (text) => String(text).replace(/\\r?\\n/g, '\\n    ');\nconst clean = (text) => String(text || '').replace(/[⟦⟧]/g, '').trim();\nfunction render(chat, m) {\n  const text = clean(m.text);\n  if (!m.media || SILENT.has(m.media)) return text;\n  const key = 'tg:' + chat.chat_id + ':' + m.id;\n  const readAs = READ_AS[m.media];\n  let tag = '[' + m.media.replace(/_/g, ' ') + ']';\n  if ((readAs === 'image' && imageBudget > 0) || (readAs === 'voice' && voiceBudget > 0)) {\n    if (readAs === 'image') imageBudget -= 1; else voiceBudget -= 1;\n    tg_media.push({ key, chat_id: chat.chat_id, message_id: m.id });\n    tag = '⟦media:' + key + '|' + readAs + '⟧';\n  }\n  return text ? tag + ' ' + text : tag;\n}\n\nif ($('Fetch Telegram Messages').isExecuted) {\n  const plan = $('Plan Telegram Fetch').all().map((item) => item.json).filter((row) => row.chat_id);\n  const fetched = [];\n  $input.all().forEach((item, index) => {\n    const chat = plan[index];\n    const { messages, error } = item.json;\n    if (error || !Array.isArray(messages)) {\n      source_errors.push('Telegram chat ' + chat.title + ': ' + (error?.message || error || 'unexpected response'));\n      return;\n    }\n    messages.forEach((m) => fetched.push({ chat, m }));\n  });\n\n  // Oldest first across chats, up to the size limit; each chat's position stops at what was read.\n  fetched.sort((a, b) => Date.parse(a.m.date) - Date.parse(b.m.date));\n  const kept = [];\n  let used = 0;\n  for (const entry of fetched) {\n    const size = String(entry.m.text || '').length + 80;\n    if (kept.length && used + size > MAX_TELEGRAM_CHARS) break;\n    kept.push(entry);\n    used += size;\n  }\n\n  for (const chat of plan) {\n    const messages = kept.filter((entry) => entry.chat === chat).map((entry) => entry.m);\n    if (!messages.length) continue;\n    telegram_positions.push({ chat_id: chat.chat_id, tasks_last_id: Math.max(...messages.map((m) => m.id)) });\n    const lines = messages\n      .map((m) => ({ m, content: indent(render(chat, m)) }))\n      .filter(({ content }) => content)\n      .map(({ m, content }) => {\n        // The reader only labels my own messages \"Me\".\n        const fromMe = m.sender === 'Me';\n        const sender = senderLabel(fromMe, m.sender || chat.title);\n        message_index[('tg:' + chat.chat_id + '/' + m.id).toLowerCase()] = { from_me: fromMe, sender, text: content, context: false };\n        return '[' + m.date + '] id=' + m.id + (m.reply_to ? ' reply_to=' + m.reply_to : '') + ' ' + sender + ': ' + content;\n      });\n    if (!lines.length) continue;\n    telegramCount += lines.length;\n    sections.push('## Chat: ' + chat.title + ' (jid=tg:' + chat.chat_id + ', Telegram)\\n' + lines.join('\\n'));\n  }\n} else if ($input.first().json.skip_reason) {\n  source_errors.push($input.first().json.skip_reason);\n}\n\n// Replied-to context stays last, after every source's own messages.\nconst marker = '\\n\\n## Earlier messages that the messages above reply to';\nconst cut = base.transcript.indexOf(marker);\nconst main = cut >= 0 ? base.transcript.slice(0, cut) : base.transcript;\nconst context = cut >= 0 ? base.transcript.slice(cut + 2) : '';\nconst transcript = [main, ...sections, ...gmail.sections, context].filter((part) => part.trim()).join('\\n\\n');\n\nreturn [{\n  json: {\n    ...base,\n    transcript,\n    message_count: base.message_count + telegramCount + gmail.count,\n    telegram_count: telegramCount,\n    gmail_count: gmail.count,\n    gmail_positions: gmail.positions,\n    telegram_positions,\n    wa_images: base.wa_images || [],\n    tg_media,\n    message_index,\n    source_errors\n  }\n}];\n"
       }
     },
     {
@@ -1333,7 +1333,7 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        16190,
+        16670,
         472
       ],
       "parameters": {
@@ -1347,7 +1347,7 @@
       "type": "n8n-nodes-base.dataTable",
       "typeVersion": 1.1,
       "position": [
-        16410,
+        16890,
         472
       ],
       "parameters": {
@@ -1396,7 +1396,7 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        16190,
+        16670,
         672
       ],
       "parameters": {
@@ -1842,7 +1842,7 @@
       "type": "n8n-nodes-base.if",
       "typeVersion": 2.2,
       "position": [
-        8650,
+        9130,
         272
       ],
       "parameters": {
@@ -1874,7 +1874,7 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        8890,
+        9370,
         120
       ],
       "parameters": {
@@ -1887,7 +1887,7 @@
       "type": "@n8n/n8n-nodes-langchain.mcpClient",
       "typeVersion": 1.1,
       "position": [
-        9070,
+        9550,
         120
       ],
       "parameters": {
@@ -1911,7 +1911,7 @@
       "type": "n8n-nodes-base.if",
       "typeVersion": 2.2,
       "position": [
-        9430,
+        9910,
         272
       ],
       "parameters": {
@@ -1943,7 +1943,7 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        9610,
+        10090,
         120
       ],
       "parameters": {
@@ -1956,7 +1956,7 @@
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
       "position": [
-        9850,
+        10330,
         120
       ],
       "parameters": {
@@ -1974,7 +1974,7 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        10090,
+        10570,
         272
       ],
       "parameters": {
@@ -1987,7 +1987,7 @@
       "type": "n8n-nodes-base.if",
       "typeVersion": 2.2,
       "position": [
-        10330,
+        10810,
         272
       ],
       "parameters": {
@@ -2019,7 +2019,7 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        10570,
+        11050,
         120
       ],
       "parameters": {
@@ -2032,7 +2032,7 @@
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
       "position": [
-        10810,
+        11290,
         120
       ],
       "parameters": {
@@ -2061,7 +2061,7 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        11050,
+        11530,
         272
       ],
       "parameters": {
@@ -2074,7 +2074,7 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        9250,
+        9730,
         272
       ],
       "parameters": {
@@ -2087,7 +2087,7 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        13740,
+        14220,
         300
       ],
       "parameters": {
@@ -2404,7 +2404,7 @@
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
       "position": [
-        4700,
+        5180,
         272
       ],
       "parameters": {
@@ -2417,11 +2417,11 @@
           "parameters": [
             {
               "name": "q",
-              "value": "={{ 'after:' + Math.floor(Date.parse($json.since) / 1000) + ' before:' + (Math.floor(Date.parse($json.until) / 1000) + 1) + ' {category:primary in:sent} -in:chats' }}"
+              "value": "={{ $('Plan Gmail').first().json.accounts.find((account) => account.alias === 'personal').q }}"
             },
             {
               "name": "maxResults",
-              "value": "100"
+              "value": "500"
             }
           ]
         },
@@ -2443,11 +2443,11 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        4920,
+        5400,
         272
       ],
       "parameters": {
-        "jsCode": "const ids = ($input.first().json.messages || []).map((message) => ({ json: { id: message.id } }));\n// An empty item keeps the run going when there is no new email.\nreturn ids.length ? ids : [{ json: {} }];\n"
+        "jsCode": "const ALIAS = 'personal';\nconst { limit } = $('Plan Gmail').first().json.accounts.find((account) => account.alias === ALIAS);\n// The list is newest first; a long backlog is read from its oldest emails, the rest in later runs.\nconst ids = ($input.first().json.messages || []).slice(-limit).map((message) => ({ json: { id: message.id } }));\n// An empty item keeps the run going when there is no new email.\nreturn ids.length ? ids : [{ json: {} }];\n"
       }
     },
     {
@@ -2456,7 +2456,7 @@
       "type": "n8n-nodes-base.if",
       "typeVersion": 2.2,
       "position": [
-        5140,
+        5620,
         272
       ],
       "parameters": {
@@ -2488,7 +2488,7 @@
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
       "position": [
-        5380,
+        5860,
         172
       ],
       "parameters": {
@@ -2529,11 +2529,11 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        6740,
+        7220,
         272
       ],
       "parameters": {
-        "jsCode": "// One entry per connected Gmail account; credentials are per node, so each account has its own nodes.\nconst ACCOUNTS = ['personal', 'valles'].map((alias) => ({ alias, list: 'List Gmail (' + alias + ')', fetch: 'Fetch Gmail (' + alias + ')' }));\nconst MAX_EMAIL_CHARS = 3000;\nconst { since, until } = $('WhatsApp Result').first().json;\nconst from = Date.parse(since);\nconst to = Date.parse(until);\n\nconst senderLabel = (fromMe, name) => (fromMe ? 'Me' : /^\\s*(me|yo)\\s*(<[^>]*>)?\\s*$/i.test(String(name || '')) ? name + ' (contact)' : name);\nconst indent = (text) => String(text).replace(/\\r?\\n/g, '\\n    ');\nconst clean = (text) => String(text || '').replace(/[⟦⟧]/g, '').trim();\nconst decode = (data) => Buffer.from(String(data).replace(/-/g, '+').replace(/_/g, '/'), 'base64').toString('utf8');\nconst header = (message, name) => (message.payload?.headers || []).find((h) => h.name.toLowerCase() === name)?.value || '';\nconst ENTITIES = { nbsp: ' ', amp: '&', lt: '<', gt: '>', quot: '\"', '#39': \"'\" };\nconst htmlToText = (html) => html\n  .replace(/<(style|script|head)[\\s\\S]*?<\\/\\1>/gi, '')\n  .replace(/<br\\s*\\/?>|<\\/(p|div|li|tr|h\\d)>/gi, '\\n')\n  .replace(/<[^>]+>/g, '')\n  .replace(/&(nbsp|amp|lt|gt|quot|#39);/g, (_, name) => ENTITIES[name]);\n\nfunction parts(part, found = { plain: [], html: [], files: [] }) {\n  if (part.filename) found.files.push(part.filename);\n  else if (part.mimeType === 'text/plain' && part.body?.data) found.plain.push(decode(part.body.data));\n  else if (part.mimeType === 'text/html' && part.body?.data) found.html.push(decode(part.body.data));\n  (part.parts || []).forEach((child) => parts(child, found));\n  return found;\n}\n\n// Only the new part of a reply; the quoted history is already in earlier messages or irrelevant.\nconst MAX_LINK_CHARS = 100;\nconst shortenLinks = (text) => text.replace(/https?:\\/\\/[^\\s<>\"'()]+/gi, (url) => {\n  if (url.length <= MAX_LINK_CHARS) return url;\n  try { return '[link: ' + new URL(url).hostname + ']'; } catch { return '[link]'; }\n});\n\nconst QUOTE_START = /^(on .+ wrote:|el .+ escribió:|-{2,} ?(original message|mensaje original) ?-{0,}|(from|de): .+)\\s*$/i;\nfunction newText(body) {\n  const lines = [];\n  for (const line of body.replace(/\\r/g, '').split('\\n')) {\n    if (QUOTE_START.test(line.trim())) break;\n    if (!line.trim().startsWith('>')) lines.push(line.trimEnd());\n  }\n  const text = shortenLinks(lines.join('\\n')).replace(/\\n{3,}/g, '\\n\\n').trim();\n  return text.length > MAX_EMAIL_CHARS ? text.slice(0, MAX_EMAIL_CHARS) + '…' : text;\n}\n\nconst sections = [];\nconst message_index = {};\nconst source_errors = [];\nlet count = 0;\n\nfor (const account of ACCOUNTS) {\n  const list = $(account.list).first().json;\n  if (list.error) {\n    source_errors.push('Gmail ' + account.alias + ': ' + (list.error.message || list.error));\n    continue;\n  }\n  if (list.nextPageToken) source_errors.push('Gmail ' + account.alias + ': more than ' + list.messages.length + ' emails in this window; only the newest were read');\n  const fetched = $(account.fetch).isExecuted ? $(account.fetch).all().map((item) => item.json) : [];\n\n  const threads = new Map();\n  for (const message of fetched) {\n    if (message.error) {\n      source_errors.push('Gmail ' + account.alias + ': ' + (message.error.message || message.error));\n      continue;\n    }\n    const at = Number(message.internalDate);\n    if (!(at >= from && at < to)) continue;\n    if (!threads.has(message.threadId)) threads.set(message.threadId, []);\n    threads.get(message.threadId).push(message);\n  }\n\n  for (const [threadId, messages] of threads) {\n    const jid = 'gmail:' + account.alias + ':' + threadId;\n    messages.sort((a, b) => Number(a.internalDate) - Number(b.internalDate));\n    const lines = messages.map((message) => {\n      const found = parts(message.payload || {});\n      const body = found.plain.length ? found.plain.join('\\n') : htmlToText(found.html.join('\\n'));\n      // Sent mail is the only proof an email is mine; a From header can say anything.\n      const fromMe = (message.labelIds || []).includes('SENT');\n      const sender = senderLabel(fromMe, clean(header(message, 'from')) || 'unknown sender');\n      const content = indent([\n        'Subject: ' + clean(header(message, 'subject')),\n        clean(newText(body)),\n        ...found.files.map((name) => '[attachment: ' + clean(name) + ']'),\n      ].filter(Boolean).join('\\n'));\n      message_index[(jid + '/' + message.id).toLowerCase()] = { from_me: fromMe, sender, text: content, context: false };\n      return '[' + new Date(Number(message.internalDate)).toISOString() + '] id=' + message.id + ' ' + sender + ': ' + content;\n    });\n    count += lines.length;\n    const subject = clean(header(messages[0], 'subject')).replace(/^((re|fwd?|rv):\\s*)+/i, '') || '(no subject)';\n    sections.push('## Email: ' + subject + ' (jid=' + jid + ', Gmail ' + account.alias + ')\\n' + lines.join('\\n'));\n  }\n}\n\nreturn [{ json: { sections, message_index, count, source_errors } }];\n"
+        "jsCode": "const ACCOUNTS = $('Plan Gmail').first().json.accounts;\nconst MAX_EMAIL_CHARS = 3000;\nconst MAX_GMAIL_CHARS = 20000;\n\nconst senderLabel = (fromMe, name) => (fromMe ? 'Me' : /^\\s*(me|yo)\\s*(<[^>]*>)?\\s*$/i.test(String(name || '')) ? name + ' (contact)' : name);\nconst indent = (text) => String(text).replace(/\\r?\\n/g, '\\n    ');\nconst clean = (text) => String(text || '').replace(/[⟦⟧]/g, '').trim();\nconst decode = (data) => Buffer.from(String(data).replace(/-/g, '+').replace(/_/g, '/'), 'base64').toString('utf8');\nconst header = (message, name) => (message.payload?.headers || []).find((h) => h.name.toLowerCase() === name)?.value || '';\nconst ENTITIES = { nbsp: ' ', amp: '&', lt: '<', gt: '>', quot: '\"', '#39': \"'\" };\nconst htmlToText = (html) => html\n  .replace(/<(style|script|head)[\\s\\S]*?<\\/\\1>/gi, '')\n  .replace(/<br\\s*\\/?>|<\\/(p|div|li|tr|h\\d)>/gi, '\\n')\n  .replace(/<[^>]+>/g, '')\n  .replace(/&(nbsp|amp|lt|gt|quot|#39);/g, (_, name) => ENTITIES[name]);\n\nfunction parts(part, found = { plain: [], html: [], files: [] }) {\n  if (part.filename) found.files.push(part.filename);\n  else if (part.mimeType === 'text/plain' && part.body?.data) found.plain.push(decode(part.body.data));\n  else if (part.mimeType === 'text/html' && part.body?.data) found.html.push(decode(part.body.data));\n  (part.parts || []).forEach((child) => parts(child, found));\n  return found;\n}\n\n// Only the new part of a reply; the quoted history is already in earlier messages or irrelevant.\nconst MAX_LINK_CHARS = 100;\nconst shortenLinks = (text) => text.replace(/https?:\\/\\/[^\\s<>\"'()]+/gi, (url) => {\n  if (url.length <= MAX_LINK_CHARS) return url;\n  try { return '[link: ' + new URL(url).hostname + ']'; } catch { return '[link]'; }\n});\n\nconst QUOTE_START = /^(on .+ wrote:|el .+ escribió:|-{2,} ?(original message|mensaje original) ?-{0,}|(from|de): .+)\\s*$/i;\nfunction newText(body) {\n  const lines = [];\n  for (const line of body.replace(/\\r/g, '').split('\\n')) {\n    if (QUOTE_START.test(line.trim())) break;\n    if (!line.trim().startsWith('>')) lines.push(line.trimEnd());\n  }\n  const text = shortenLinks(lines.join('\\n')).replace(/\\n{3,}/g, '\\n\\n').trim();\n  return text.length > MAX_EMAIL_CHARS ? text.slice(0, MAX_EMAIL_CHARS) + '…' : text;\n}\n\nconst sections = [];\nconst message_index = {};\nconst source_errors = [];\nconst positions = [];\nlet count = 0;\n\nfunction render(message) {\n  const found = parts(message.payload || {});\n  const body = found.plain.length ? found.plain.join('\\n') : htmlToText(found.html.join('\\n'));\n  // Sent mail is the only proof an email is mine; a From header can say anything.\n  const fromMe = (message.labelIds || []).includes('SENT');\n  const sender = senderLabel(fromMe, clean(header(message, 'from')) || 'unknown sender');\n  const content = indent([\n    'Subject: ' + clean(header(message, 'subject')),\n    clean(newText(body)),\n    ...found.files.map((name) => '[attachment: ' + clean(name) + ']'),\n  ].filter(Boolean).join('\\n'));\n  return { message, at: Number(message.internalDate), fromMe, sender, content };\n}\n\nfor (const account of ACCOUNTS) {\n  const list = $('List Gmail (' + account.alias + ')').first().json;\n  if (list.error) {\n    source_errors.push('Gmail ' + account.alias + ': ' + (list.error.message || list.error));\n    continue;\n  }\n  if (list.nextPageToken) source_errors.push('Gmail ' + account.alias + ': more than ' + list.messages.length + ' emails in this window; only the newest were read');\n  const fetchNode = $('Fetch Gmail (' + account.alias + ')');\n  const fetched = fetchNode.isExecuted ? fetchNode.all().map((item) => item.json) : [];\n  const failed = fetched.filter((message) => message.error);\n  failed.forEach((message) => source_errors.push('Gmail ' + account.alias + ': ' + (message.error.message || message.error)));\n\n  // The window is (since, until]: an email at the previous checkpoint was read by the previous run.\n  const from = Date.parse(account.since);\n  const to = Date.parse(account.until);\n  const emails = fetched\n    .filter((message) => !message.error && Number(message.internalDate) > from && Number(message.internalDate) <= to)\n    .map(render)\n    .sort((a, b) => a.at - b.at);\n\n  // Emails left for later runs: past the size limit, or not fetched because the list was longer than the limit.\n  const kept = [];\n  let used = 0;\n  for (const email of emails) {\n    const size = email.content.length + 80;\n    const last = kept[kept.length - 1];\n    if (last && used + size > MAX_GMAIL_CHARS && email.at > last.at) break;\n    kept.push(email);\n    used += size;\n  }\n  const deferred = kept.length < emails.length || (list.messages || []).length > account.limit;\n  // A failed email keeps the checkpoint where it was, so it is tried again next run.\n  if (!failed.length) positions.push({ source: 'gmail:' + account.alias, processed_until: deferred && kept.length ? new Date(kept[kept.length - 1].at).toISOString() : account.until });\n\n  const threads = new Map();\n  for (const email of kept) {\n    if (!threads.has(email.message.threadId)) threads.set(email.message.threadId, []);\n    threads.get(email.message.threadId).push(email);\n  }\n  for (const [threadId, thread] of threads) {\n    const jid = 'gmail:' + account.alias + ':' + threadId;\n    const lines = thread.map(({ message, at, fromMe, sender, content }) => {\n      message_index[(jid + '/' + message.id).toLowerCase()] = { from_me: fromMe, sender, text: content, context: false };\n      return '[' + new Date(at).toISOString() + '] id=' + message.id + ' ' + sender + ': ' + content;\n    });\n    count += lines.length;\n    const subject = clean(header(thread[0].message, 'subject')).replace(/^((re|fwd?|rv):\\s*)+/i, '') || '(no subject)';\n    sections.push('## Email: ' + subject + ' (jid=' + jid + ', Gmail ' + account.alias + ')\\n' + lines.join('\\n'));\n  }\n}\n\nreturn [{ json: { sections, message_index, count, source_errors, positions } }];\n"
       }
     },
     {
@@ -2542,7 +2542,7 @@
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
       "position": [
-        5640,
+        6120,
         272
       ],
       "parameters": {
@@ -2555,11 +2555,11 @@
           "parameters": [
             {
               "name": "q",
-              "value": "={{ (({ since, until }) => 'after:' + Math.floor(Date.parse(since) / 1000) + ' before:' + (Math.floor(Date.parse(until) / 1000) + 1) + ' {category:primary in:sent} -in:chats')($('WhatsApp Result').first().json) }}"
+              "value": "={{ $('Plan Gmail').first().json.accounts.find((account) => account.alias === 'valles').q }}"
             },
             {
               "name": "maxResults",
-              "value": "100"
+              "value": "500"
             }
           ]
         },
@@ -2582,11 +2582,11 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        5860,
+        6340,
         272
       ],
       "parameters": {
-        "jsCode": "const ids = ($input.first().json.messages || []).map((message) => ({ json: { id: message.id } }));\n// An empty item keeps the run going when there is no new email.\nreturn ids.length ? ids : [{ json: {} }];\n"
+        "jsCode": "const ALIAS = 'valles';\nconst { limit } = $('Plan Gmail').first().json.accounts.find((account) => account.alias === ALIAS);\n// The list is newest first; a long backlog is read from its oldest emails, the rest in later runs.\nconst ids = ($input.first().json.messages || []).slice(-limit).map((message) => ({ json: { id: message.id } }));\n// An empty item keeps the run going when there is no new email.\nreturn ids.length ? ids : [{ json: {} }];\n"
       }
     },
     {
@@ -2595,7 +2595,7 @@
       "type": "n8n-nodes-base.if",
       "typeVersion": 2.2,
       "position": [
-        6080,
+        6560,
         272
       ],
       "parameters": {
@@ -2627,7 +2627,7 @@
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
       "position": [
-        6300,
+        6780,
         172
       ],
       "parameters": {
@@ -2661,6 +2661,105 @@
         }
       },
       "onError": "continueRegularOutput"
+    },
+    {
+      "id": "339a6ef0-e036-41d1-b60d-067cb5363551",
+      "name": "Get Gmail Checkpoints",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        4700,
+        272
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "__DATA_TABLE_CHECKPOINT_ID__",
+          "cachedResultName": "whatsapp_checkpoint"
+        },
+        "returnAll": true
+      },
+      "alwaysOutputData": true,
+      "executeOnce": true
+    },
+    {
+      "id": "7289e9aa-6c0d-4c03-8b89-972a3417fe7c",
+      "name": "Plan Gmail",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        4920,
+        272
+      ],
+      "parameters": {
+        "jsCode": "// The Gmail accounts this workflow reads; each has its own List/Jobs/Any?/Fetch nodes and checkpoint row.\nconst ALIASES = ['personal', 'valles'];\nconst MAX_EMAILS_PER_RUN = 50;\nconst window = $('Define Window').first().json;\nconst rows = $('Get Gmail Checkpoints').all().map((item) => item.json);\nconst seconds = (iso) => Math.floor(Date.parse(iso) / 1000);\n\nconst accounts = ALIASES.map((alias) => {\n  // An account without a row starts where WhatsApp is, so nothing before it is read twice or skipped.\n  const since = rows.find((row) => row.source === 'gmail:' + alias)?.processed_until || window.since;\n  const until = window.until;\n  const q = 'after:' + seconds(since) + ' before:' + (seconds(until) + 1) + ' {category:primary in:sent} -in:chats';\n  return { alias, since, until, q, limit: MAX_EMAILS_PER_RUN };\n});\n\nreturn [{ json: { accounts } }];\n"
+      }
+    },
+    {
+      "id": "c31c0c90-be18-43a0-bc69-0da0a15c47cd",
+      "name": "Gmail Positions",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        16670,
+        872
+      ],
+      "parameters": {
+        "jsCode": "return $('Merge Sources').first().json.gmail_positions.map((position) => ({ json: position }));\n"
+      },
+      "executeOnce": true
+    },
+    {
+      "id": "d5f4aaf0-92ef-4e22-812a-756c1764945d",
+      "name": "Save Gmail Position",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        16890,
+        872
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "update",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "__DATA_TABLE_CHECKPOINT_ID__",
+          "cachedResultName": "whatsapp_checkpoint"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "source",
+              "condition": "eq",
+              "keyValue": "={{ $json.source }}"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "processed_until": "={{ $json.processed_until }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "processed_until",
+              "displayName": "processed_until",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ]
+        },
+        "options": {}
+      }
     }
   ],
   "connections": {
@@ -3096,6 +3195,11 @@
           },
           {
             "node": "Report Source Errors",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Gmail Positions",
             "type": "main",
             "index": 0
           }
@@ -3739,17 +3843,6 @@
         ]
       ]
     },
-    "WhatsApp Result": {
-      "main": [
-        [
-          {
-            "node": "List Gmail (personal)",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
     "List Gmail (personal)": {
       "main": [
         [
@@ -3868,6 +3961,50 @@
         [
           {
             "node": "Check Telegram",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "WhatsApp Result": {
+      "main": [
+        [
+          {
+            "node": "Get Gmail Checkpoints",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Gmail Checkpoints": {
+      "main": [
+        [
+          {
+            "node": "Plan Gmail",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Plan Gmail": {
+      "main": [
+        [
+          {
+            "node": "List Gmail (personal)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Gmail Positions": {
+      "main": [
+        [
+          {
+            "node": "Save Gmail Position",
             "type": "main",
             "index": 0
           }

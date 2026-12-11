@@ -11,9 +11,9 @@ const plain = (text) => ({ mimeType: 'text/plain', filename: '', body: { data: b
 const html = (text) => ({ mimeType: 'text/html', filename: '', body: { data: b64(text) } });
 const attachment = (name) => ({ mimeType: 'application/pdf', filename: name, body: { attachmentId: 'a1' } });
 
-const run = ({ list, fetched, executed = true, other = { list: { resultSizeEstimate: 0 }, fetched: [], executed: false } }) => {
+const run = ({ list, fetched, executed = true, limit = 50, other = { list: { resultSizeEstimate: 0 }, fetched: [], executed: false } }) => {
   const nodes = {
-    'WhatsApp Result': [{ json: { since: '2026-12-10T10:00:00.000Z', until: '2026-12-10T11:00:00.000Z' } }],
+    'Plan Gmail': [{ json: { accounts: ['personal', 'valles'].map((alias) => ({ alias, since: '2026-12-10T10:00:00.000Z', until: '2026-12-10T11:00:00.000Z', limit })) } }],
     'List Gmail (personal)': [{ json: list }],
     'Fetch Gmail (personal)': (fetched || []).map((json) => ({ json })),
     'List Gmail (valles)': [{ json: other.list }],
@@ -79,5 +79,34 @@ assert.equal(r.count, 1);
 assert.match(r.sections[0], /^## Email: Entrega \(jid=gmail:valles:tv, Gmail valles\)/);
 assert.ok(r.message_index['gmail:valles:tv/v1']);
 assert.deepEqual(r.source_errors, ['Gmail personal: invalid_grant']);
+
+// Each account's checkpoint moves to the end of the window, or to the last email read when a limit cut the run short.
+const at = (minute) => '2026-12-10T10:' + String(minute).padStart(2, '0') + ':00Z';
+const iso = (minute) => new Date(Date.parse(at(minute))).toISOString();
+const position = (result, alias) => result.positions.find((p) => p.source === 'gmail:' + alias)?.processed_until;
+r = run({ list: { messages: [{ id: 'e1' }] }, fetched: [email({ id: 'e1', at: at(10), parts: [plain('hola')] })] });
+assert.equal(position(r, 'personal'), '2026-12-10T11:00:00.000Z');
+assert.equal(position(r, 'valles'), '2026-12-10T11:00:00.000Z');
+
+const big = (id, minute) => email({ id, thread: 't' + id, at: at(minute), parts: [plain('y'.repeat(2900))] });
+const many = Array.from({ length: 12 }, (_, i) => big('b' + i, i + 1));
+r = run({ list: { messages: many.map((m) => ({ id: m.id })).reverse() }, fetched: many });
+assert.ok(r.count > 0 && r.count < 12);
+assert.equal(position(r, 'personal'), iso(r.count));
+assert.doesNotMatch(r.sections.join('\n'), new RegExp('id=b' + r.count + ' '));
+
+r = run({ limit: 2, list: { messages: [{ id: 'e3' }, { id: 'e2' }, { id: 'e1' }] }, fetched: [email({ id: 'e2', at: at(20), parts: [plain('dos')] }), email({ id: 'e1', at: at(10), parts: [plain('uno')] })] });
+assert.equal(r.count, 2);
+assert.equal(position(r, 'personal'), iso(20));
+
+// An email exactly at the previous checkpoint was already read.
+r = run({ list: { messages: [{ id: 'e1' }] }, fetched: [email({ id: 'e1', at: '2026-12-10T10:00:00Z', parts: [plain('ya leído')] })] });
+assert.equal(r.count, 0);
+
+// A failed account keeps its checkpoint so the emails are read once it works again.
+r = run({ list: { error: { message: 'invalid_grant' } }, executed: false });
+assert.equal(position(r, 'personal'), undefined);
+r = run({ list: { messages: [{ id: 'e1' }] }, fetched: [{ error: { message: 'boom' } }] });
+assert.equal(position(r, 'personal'), undefined);
 
 console.log('gmail ok');

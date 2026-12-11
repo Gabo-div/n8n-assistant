@@ -30,14 +30,17 @@ The live workflow is in n8n; `workflow/assistant.json` is its committed copy. Wi
 **Gotchas**
 - **Node settings:** `addNode` silently drops node settings (`onError`, `executeOnce`, `alwaysOutputData`). Set them with a separate `setNodeSettings` operation, then read the node back to confirm.
 - **Multiple items:** a node fed by several items runs once per item. Use `executeOnce` where one run is meant.
-- **Credential IDs:** credentials are per node. A new Gmail account needs its own List/Jobs/Any?/Fetch nodes and an entry in `ACCOUNTS` in *Gmail Result*.
+- **Credential IDs:** credentials are per node. A new Gmail account needs:
+  - its own List/Jobs/Any?/Fetch nodes, with `ALIAS` set in its Jobs node;
+  - an entry in `ALIASES` in *Plan Gmail*;
+  - a `gmail:<alias>` row in `whatsapp_checkpoint`.
 - **Images from the MCP Client:** the MCP Client node returns images as binary data (`binary.data_0`), not JSON. Read it with `this.helpers.getBinaryDataBuffer` in the next Code node.
 - **OpenRouter calls:** need `reasoning: { enabled: false }`. Otherwise reasoning uses up `max_tokens` and the content comes back empty.
 - **Notion:** the API is pinned to version `2025-09-03`, which uses **data source** IDs, not database IDs.
 
 ## Testing against real data without side effects
 
-A manual run of *Every Hour* is a real run: it writes to Notion and moves the checkpoint.
+A manual run of *Every Hour* is a real run: it writes to Notion and moves every checkpoint (the WhatsApp and `gmail:<alias>` rows in `whatsapp_checkpoint`, and each Telegram chat's position).
 
 **To test safely:**
 1. Temporarily remove the connections that write, for example:

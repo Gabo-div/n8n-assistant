@@ -33,7 +33,10 @@ Gmail ───── Gmail API (read-only OAuth) ──────────
 
 ### The hourly run
 
-1. **Window:** from the last checkpoint to now. If WhatsApp is disconnected, the checkpoint doesn't move, so nothing is skipped.
+1. **Window:** every source resumes where it stopped.
+   - WhatsApp and each Gmail account have their own checkpoint; Telegram keeps the last message read in each chat.
+   - A source that fails keeps its position, so nothing is skipped, and the other sources carry on.
+   - Each source reads at most a fixed amount of text per run: about 60,000 characters for WhatsApp, 30,000 for Telegram, and 20,000 and 50 emails per Gmail account. After a long gap, for example if the machine was off, the backlog is read oldest first over the following runs instead of overflowing the model.
 2. **Sources:**
    - **WhatsApp:** only chats in the `whatsapp_allowed_chats` data table, plus the older messages they reply to.
    - **Telegram:** chats with `tasks = true` in `telegram_chats`.
@@ -201,7 +204,7 @@ Create these data tables under *Overview → Data tables*:
 
 | Table | Columns |
 |---|---|
-| `whatsapp_checkpoint` | `source` (string), `processed_until` (string). Add one row: `source = whatsapp`, `processed_until =` an ISO time such as `2026-01-01T00:00:00Z`. |
+| `whatsapp_checkpoint` | `source` (string), `processed_until` (string). Add a row with `source = whatsapp` and one per Gmail account with `source = gmail:<alias>` (`gmail:personal`, `gmail:valles`), each with `processed_until =` the ISO time to start from, such as `2026-01-01T00:00:00Z`. |
 | `whatsapp_task_keys` | `key` (string), `notion_page_id` (string) |
 | `whatsapp_allowed_chats` | `jid` (string), `name` (string) |
 | `telegram_chats` | `chat_id` (string), `title` (string), `tasks` (boolean), `tasks_last_id` (number), `digest_last_id` (number) |
@@ -222,9 +225,9 @@ Then, in n8n:
 3. Publish it.
 
 **Gmail accounts:** the workflow has nodes for two accounts, `personal` and `valles`.
-- **To rename an account:** rename its four nodes, then update the `ACCOUNTS` list in *Gmail Result*.
-- **For fewer accounts:** delete that account's four nodes and remove it from the list.
-- **For more accounts:** duplicate the four nodes of an existing account and give them the new account's credential.
+- **To rename an account:** rename its four nodes, set `ALIAS` in its *Gmail Jobs* node, update `ALIASES` in *Plan Gmail*, and rename its `gmail:<alias>` checkpoint row.
+- **For fewer accounts:** delete that account's four nodes and remove it from `ALIASES`.
+- **For more accounts:** duplicate the four nodes of an existing account, give them the new credential, set `ALIAS` in the copied *Gmail Jobs* node, add the alias to `ALIASES` and add its checkpoint row. Every *List Gmail* node after the first needs *Execute Once* turned on.
 
 ### 8. Choose what it reads
 
@@ -251,6 +254,7 @@ docker exec telegram python -c "import urllib.request; print(urllib.request.urlo
 - **Your writing style:** the irony paragraph in the *Extract Tasks* system prompt describes how the owner writes sarcastically. Rewrite it for yourself.
 - **Limits:**
   - `MAX_IMAGES` and `MAX_VOICE_NOTES` in *Build Transcript* and *Merge Sources*.
+  - Text per run: `MAX_WHATSAPP_CHARS` in *Filter Messages*, `MAX_TELEGRAM_CHARS` in *Merge Sources*, and `MAX_GMAIL_CHARS` in *Gmail Result*. Emails per run: `MAX_EMAILS_PER_RUN` in *Plan Gmail*.
   - `MAX_ITEMS_PER_SENDER` and `DOUBTFUL_IRONY` in *Apply Guards*.
   - `MAX_MEMORY_CHARS` in *Plan Compaction*.
 - **Schedule:** the *Every Hour* and *Every Morning* trigger nodes.
@@ -278,4 +282,4 @@ docker exec telegram python -c "import urllib.request; print(urllib.request.urlo
 - Sarcasm detection depends on the model.
 - Other people can still create tasks for review and add notes to your tasks.
 - Email attachments and videos are not read.
-- If WhatsApp is disconnected, the whole run waits, Gmail included, and catches up when it's back. A very long gap could produce more text than the model accepts in one run.
+- Catching up after a long gap takes several hourly runs, and tasks from that period appear gradually. An account with more than 500 new emails in one window reads only the newest 500 of them, and says so in an alert.
