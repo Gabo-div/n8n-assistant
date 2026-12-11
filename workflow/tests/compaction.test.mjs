@@ -12,7 +12,7 @@ const page = (id, fact, area, status = 'Confirmed') => ({
     Status: { type: 'select', select: status ? { name: status } : null },
   },
 });
-const plan = (pages) => new Function('$input', planCode)({ all: () => [{ json: { results: pages } }] })[0].json;
+const plan = (pages) => new Function('$input', '$', planCode)({ all: () => [{ json: { results: pages } }] }, () => ({ isExecuted: false }))[0].json;
 
 // Below the limit nothing is sent to the model.
 let p = plan([page('a', 'Hecho corto', 'General')]);

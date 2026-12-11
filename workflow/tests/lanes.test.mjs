@@ -19,7 +19,8 @@ const expr = (text, lane, outputs = {}) => {
 };
 
 // --- The lanes never cross ---------------------------------------------------------------------------
-const isLaneSwitch = (n) => n.type === 'n8n-nodes-base.if' && n.parameters.conditions.conditions.some((c) => String(c.leftValue).includes("$('Define Window').first().json.lane"));
+// A lane switch reads the lane a run was started with: Define Window for the hourly runs, Plan Compaction for the morning one.
+const isLaneSwitch = (n) => n.type === 'n8n-nodes-base.if' && n.parameters.conditions.conditions.some((c) => /^=\{\{ \$\('(Define Window|Plan Compaction)'\)\.first\(\)\.json\.lane \}\}$/.test(String(c.leftValue)));
 for (const n of workflow.nodes.filter(isLaneSwitch)) {
   const [condition] = n.parameters.conditions.conditions;
   assert.equal(n.parameters.conditions.conditions.length, 1, n.name);
@@ -43,13 +44,19 @@ function reachable(start, lane) {
 const OPENROUTER = workflow.nodes.filter((n) => n.credentials?.openRouterApi || (workflow.connections[n.name]?.ai_languageModel || []).length).flatMap((n) =>
   n.credentials?.openRouterApi && n.type !== '@n8n/n8n-nodes-langchain.lmChatOpenRouter' ? [n.name] : (workflow.connections[n.name]?.ai_languageModel || []).flat().map((c) => c.node));
 assert.ok(OPENROUTER.includes('Extract Tasks') && OPENROUTER.includes('Describe Image'), 'OpenRouter users found: ' + OPENROUTER);
-const CLAUDE = workflow.nodes.filter((n) => String(n.parameters.url || '').startsWith('http://claude:8080/')).map((n) => n.name);
-assert.deepEqual(CLAUDE.sort(), ['Describe Image (Claude)', 'Extract Work Tasks']);
+const CLAUDE = workflow.nodes.filter((n) => n.parameters.url === 'http://claude:8080/run').map((n) => n.name);
+assert.deepEqual(CLAUDE.sort(), ['Compact Work Memory', 'Describe Image (Claude)', 'Extract Work Tasks']);
+assert.ok(OPENROUTER.includes('Compact Memory'));
 
 const work = reachable('Every Hour (work)', 'work');
 for (const name of OPENROUTER) assert.ok(!work.has(name), 'the work lane reaches ' + name);
 for (const name of ['Check WhatsApp', 'Check Telegram', 'List Gmail (personal)', 'List Gmail (valles)']) assert.ok(!work.has(name), 'the work lane reads ' + name);
-for (const name of [...CLAUDE, 'List Gmail (hyros)', 'List Gmail (ensolvers)', 'Apply Guards', 'Create Notion Page', 'Save Gmail Position']) assert.ok(work.has(name), 'the work lane misses ' + name);
+for (const name of ['Describe Image (Claude)', 'Extract Work Tasks', 'List Gmail (hyros)', 'List Gmail (ensolvers)', 'Apply Guards', 'Create Notion Page', 'Save Gmail Position']) assert.ok(work.has(name), 'the work lane misses ' + name);
+const workMorning = reachable('Every Morning (work)', 'work');
+for (const name of [...OPENROUTER, 'Get Open Tasks', 'Send Briefing']) assert.ok(!workMorning.has(name), 'the work compaction reaches ' + name);
+for (const name of ['Compact Work Memory', 'Write Memory Changes', 'Send Compaction Report']) assert.ok(workMorning.has(name), 'the work compaction misses ' + name);
+assert.ok(!reachable('Every Morning', 'personal').has('Compact Work Memory'));
+assert.ok(reachable('Every Morning', 'personal').has('Compact Memory'));
 for (const start of ['Every Hour', 'When Run Requested']) {
   const personal = reachable(start, 'personal');
   for (const name of [...CLAUDE, 'List Gmail (hyros)', 'List Gmail (ensolvers)']) assert.ok(!personal.has(name), start + ' reaches ' + name);
@@ -107,6 +114,38 @@ for (const name of ['Get Tasks', 'Get Memory']) {
 }
 for (const name of ['Get Open Tasks', 'Get Confirmed Memory']) assert.ok(has(filterOf(name, 'personal'), NOT_WORK), name);
 assert.ok(has(filterOf('Get Work Tasks', 'personal'), ONLY_WORK), 'Get Work Tasks');
+
+// --- Memory compaction: each lane compacts only its own facts --------------------------------------
+const memoryFilter = (outputs) => JSON.parse(expr(node('Get Confirmed Memory').parameters.jsonBody, 'personal', outputs)).filter;
+assert.ok(has(memoryFilter({ 'Work Compaction': {} }), ONLY_WORK), 'Get Confirmed Memory (work)');
+const fact = (id, text) => ({ id, parent: { data_source_id: 'mds' }, properties: { Fact: { type: 'title', title: [{ plain_text: text }] }, Area: { type: 'select', select: { name: WORK_AREA } }, Status: { type: 'select', select: { name: 'Confirmed' } } } });
+const pages = [{ results: [fact('f1', 'Ana lidera los deploys'), fact('f2', 'Ana es la lider de deploys del equipo 3')] }];
+const planned = (outputs) => runCode('Plan Compaction', { nodes: outputs, input: pages })[0];
+assert.equal(planned({ 'Work Compaction': [{}] }).lane, 'work');
+assert.equal(planned({}).lane, 'personal');
+const compactPrompt = runCode('Compaction Prompt', { input: [planned({ 'Work Compaction': [{}] })] })[0];
+assert.deepEqual(compactPrompt.schema, JSON.parse(node('Compaction Schema').parameters.inputSchema));
+assert.match(compactPrompt.system, /consolidate the long-term memory/);
+assert.match(compactPrompt.prompt, /<facts>\n- id=f1 \[Hyros\/Ensolvers\] Ana lidera los deploys\n- id=f2/);
+assert.equal(node('Compact Memory').parameters.text, '={{ $json.prompt }}');
+assert.equal(node('Compact Memory').parameters.messages.messageValues[0].message, '={{ $json.system }}');
+const compactCall = node('Compact Work Memory').parameters;
+assert.deepEqual(JSON.parse(new Function('$json', 'return ' + compactCall.jsonBody.slice(3, -2))(compactPrompt)), { system: compactPrompt.system, prompt: compactPrompt.prompt, schema: compactPrompt.schema });
+const compaction = runCode('Apply Compaction', { nodes: {
+  'Plan Compaction': [planned({ 'Work Compaction': [{}] })],
+  'Compact Work Memory': [{ output: { merges: [{ ids: ['f1', 'f2'], fact: 'Ana lidera los deploys del equipo 3', area: 'personal' }] } }],
+} })[0];
+assert.equal(compaction.requests[0].body.properties.Area.select.name, WORK_AREA);
+const report = runCode('Compaction Report', { nodes: { 'Plan Compaction': [{ lane: 'work' }], 'Apply Compaction': [compaction] } })[0];
+assert.match(report.text, /^🧠 <b>Compacté tu memoria de trabajo: 2 → 1 hechos<\/b>/);
+
+// --- /status shows whether the Claude service can run ----------------------------------------------
+const statusWith = (claude) => runCode('Status Text', { nodes: { 'Bot Checkpoints': [{ source: 'work', processed_until: '2026-12-10T11:20:00Z' }], 'Bot Claude Health': [claude] }, now: { zoneName: 'America/Caracas' } })[0].text;
+assert.match(statusWith({ ok: true, logged_in: true }), /Claude \(trabajo\): ✅ conectado/);
+assert.match(statusWith({ ok: false, logged_in: false }), /Claude \(trabajo\): ⚠️ sin sesión/);
+assert.match(statusWith({ error: { message: 'ECONNREFUSED' } }), /Claude \(trabajo\): ⚠️ sin respuesta/);
+assert.equal(node('Bot Claude Health').parameters.url, 'http://claude:8080/health');
+assert.ok(reachable('Bot Update', 'personal').has('Bot Claude Health'));
 
 // --- Extraction: one prompt and schema, sent to OpenRouter or to Claude ---------------------------
 const context = { since: 's', until: 'u', memory: '(none)', known_facts: '(none)', open_tasks: '(none)', transcript: 'T' };

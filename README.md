@@ -100,7 +100,8 @@ The same workflow has a second, separate lane for work accounts, so their emails
 - **Model:** extraction and pictures go to the `claude` service. PDFs are still read locally. The prompt and schema are the same as the personal lane's, built in *Extraction Prompt*.
 - **Notion:** work tasks and memory facts always get Area `Hyros/Ensolvers`; the model cannot change it. Each lane's queries only return its own area, so the personal model never sees work tasks or facts.
 - **Guards and Telegram:** the same guards apply. Run summaries start with 💼 *Trabajo*, and the morning briefing sends work tasks as their own message, built by code without any model.
-- **Not yet:** work memory is not compacted.
+- **Memory compaction:** *Every Morning (work)* at 7:10 compacts only the work facts, with Claude and the same checks as the personal compaction.
+- **Status:** `/status` shows whether the `claude` service is up and logged in, and how far the work accounts have been read.
 
 To set it up, run `claude setup-token`, put the token in `.env` as `CLAUDE_CODE_OAUTH_TOKEN`, create a Google credential per work account, add a `gmail:<alias>` checkpoint row per account and a `work` row, and fill the `CREDENTIAL_GMAIL_HYROS_*` and `CREDENTIAL_GMAIL_ENSOLVERS_*` values in `instance.json`. Check that your plan and your employer allow using your subscription this way.
 
@@ -273,7 +274,7 @@ Only your own private chat with the bot is obeyed; anything else is ignored befo
 
 | Command | What it does |
 |---|---|
-| `/status` | Whether WhatsApp and Telegram are connected, how far each source has been read, and how many tasks are waiting for review. |
+| `/status` | Whether WhatsApp, Telegram and the `claude` service are connected, how far each source has been read, and how many tasks are waiting for review. |
 | `/run` | Reads new messages now instead of waiting for the hour. Refused from :55 to :05, when the scheduled run would read the same window. |
 | `/allow <name>` | Searches your WhatsApp and Telegram chats and sends one message per match with a button to add it. A Telegram chat is added with `tasks = true`. |
 | `/help` | Lists the commands. |

@@ -41,6 +41,24 @@ export function parseResult(stdout) {
 
 class Timeout extends Error {}
 
+function authStatus(bin) {
+  return new Promise((resolve) => {
+    const child = spawn(bin, ['auth', 'status'], { stdio: ['ignore', 'pipe', 'ignore'] });
+    let stdout = '';
+    const timer = setTimeout(() => child.kill('SIGKILL'), 15000);
+    child.stdout.on('data', (chunk) => (stdout += chunk));
+    child.on('error', () => resolve(false));
+    child.on('close', () => {
+      clearTimeout(timer);
+      try {
+        resolve(JSON.parse(stdout).loggedIn === true);
+      } catch {
+        resolve(false);
+      }
+    });
+  });
+}
+
 function runClaude({ bin, args, input, timeoutMs }) {
   return new Promise((resolve, reject) => {
     const child = spawn(bin, args, { stdio: ['pipe', 'pipe', 'pipe'] });
@@ -92,7 +110,10 @@ export function createServer({ bin = 'claude', model, timeoutMs }) {
   };
 
   return http.createServer(async (request, response) => {
-    if (request.method === 'GET' && request.url === '/health') return send(response, 200, { ok: true });
+    if (request.method === 'GET' && request.url === '/health') {
+      const logged_in = await authStatus(bin);
+      return send(response, logged_in ? 200 : 503, { ok: logged_in, logged_in });
+    }
     if (request.method !== 'POST' || request.url !== '/run') return send(response, 404, { error: 'not found' });
 
     let job;

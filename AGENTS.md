@@ -17,7 +17,7 @@ Read [README.md](README.md) first: it explains the services, the workflow and th
   - Secrets are entered by the owner in n8n or `.env`, never pasted into a chat.
 - **Language:** code, comments, commits and docs in English. Text the owner reads in Notion or Telegram is in Spanish.
 - **Tests first:** write or extend a test, see it fail, then implement. Never change a test to make it pass.
-- **Keep the lanes apart.** Work sources go only to the `claude` service, never to OpenRouter or the personal context. `workflow/tests/lanes.test.mjs` walks the graph from each trigger and must keep passing. A new step that both lanes share either works for both or gets a *Work Lane?* switch (condition `$('Define Window').first().json.lane` equals `work`, true branch = work).
+- **Keep the lanes apart.** Work sources go only to the `claude` service, never to OpenRouter or the personal context. `workflow/tests/lanes.test.mjs` walks the graph from each trigger and must keep passing. A new step that both lanes share either works for both or gets a *Work Lane?* switch (condition `$('Define Window').first().json.lane`, or `$('Plan Compaction').first().json.lane` in the morning compaction, equals `work`; true branch = work).
 
 ## Changing the workflow
 

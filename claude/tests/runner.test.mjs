@@ -81,7 +81,6 @@ process.stdin.on('end', () => {
     assert.equal(response.status, 200);
     assert.deepEqual(await response.json(), { output: { echo: 'hola', model: 'opus' }, cost_usd: 0 });
     assert.equal((await post(url, { system: 's' })).status, 400);
-    assert.equal((await fetch(url + '/health')).status, 200);
   });
 });
 
@@ -116,5 +115,24 @@ test('a failure or a hung run is reported without echoing the prompt', async () 
   const hung = fakeClaude(`process.stdin.resume(); setInterval(() => {}, 1000);`);
   await withServer({ bin: hung.bin, timeoutMs: 300 }, async (url) => {
     assert.equal((await post(url, { system: 's', prompt: 'x' })).status, 504);
+  });
+});
+
+test('GET /health reports whether Claude Code is logged in, without spending usage', async () => {
+  const loggedIn = fakeClaude(`
+const args = process.argv.slice(2).join(' ');
+if (args !== 'auth status') process.exit(2);
+console.log(JSON.stringify({ loggedIn: process.env.FAKE_LOGGED_IN === '1', authMethod: 'oauth_token' }));`);
+  process.env.FAKE_LOGGED_IN = '1';
+  await withServer({ bin: loggedIn.bin }, async (url) => {
+    const response = await fetch(url + '/health');
+    assert.equal(response.status, 200);
+    assert.deepEqual(await response.json(), { ok: true, logged_in: true });
+  });
+  process.env.FAKE_LOGGED_IN = '0';
+  await withServer({ bin: loggedIn.bin }, async (url) => {
+    const response = await fetch(url + '/health');
+    assert.equal(response.status, 503);
+    assert.deepEqual(await response.json(), { ok: false, logged_in: false });
   });
 });
