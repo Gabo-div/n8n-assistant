@@ -1,0 +1,9 @@
+data/
+local-files/
+.env
+whatsapp-mcp/
+whatsapp-data/
+telegram-data/
+__pycache__/
+.venv/
+workflow/instance.json

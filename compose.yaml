@@ -1,0 +1,82 @@
+services:
+  n8n:
+    image: docker.n8n.io/n8nio/n8n:${N8N_VERSION:-latest}
+    container_name: n8n
+    restart: unless-stopped
+    # Tailnet access goes through `tailscale serve` (HTTPS on N8N_HOST), which proxies to this port.
+    ports:
+      - "127.0.0.1:${N8N_PORT:-5678}:5678"
+    environment:
+      - GENERIC_TIMEZONE=${GENERIC_TIMEZONE}
+      - TZ=${GENERIC_TIMEZONE}
+      - N8N_ENFORCE_SETTINGS_FILE_PERMISSIONS=true
+      - N8N_RESTRICT_FILE_ACCESS_TO=/files
+      - N8N_HOST=${N8N_HOST}
+      - N8N_PROTOCOL=https
+      - N8N_EDITOR_BASE_URL=https://${N8N_HOST}/
+      - WEBHOOK_URL=https://${N8N_HOST}/
+      - N8N_PROXY_HOPS=1
+    volumes:
+      - ./data:/home/node/.n8n
+      - ./local-files:/files
+
+  whatsapp:
+    build:
+      context: ./whatsapp-mcp
+      dockerfile: ../whatsapp/Dockerfile
+      additional_contexts:
+        entrypoint: ./whatsapp
+    image: whatsapp-mcp:local
+    container_name: whatsapp
+    restart: unless-stopped
+    # whatsmeow only renders the pairing QR when stdout is a terminal.
+    tty: true
+    ports:
+      - "127.0.0.1:${WHATSAPP_MCP_PORT:-8000}:8000"
+    logging:
+      driver: json-file
+      options:
+        max-size: 10m
+        max-file: "3"
+    environment:
+      # Message text is only logged at DEBUG.
+      - WHATSAPP_LOG_LEVEL=INFO
+      - WEBHOOK_ENABLED=false
+      # Voice notes are fetched on demand for transcription; other media is never needed.
+      - WHATSAPP_AUTO_DOWNLOAD_MEDIA=false
+      - WHISPER_MODEL=/data/models/ggml-small.bin
+      - WHISPER_LANGUAGE=auto
+      - FORWARD_SELF=false
+      - WHATSAPP_DEVICE_NAME=n8n assistant
+      - WHATSAPP_MCP_TRANSPORT=http
+      - WHATSAPP_MCP_HOST=0.0.0.0
+      - WHATSAPP_MCP_PORT=8000
+      - WHATSAPP_MCP_ALLOWED_HOSTS=whatsapp
+      - WHATSAPP_DB_PATH=/data/store/messages.db
+      - WHATSMEOW_DB_PATH=/data/store/whatsapp.db
+    volumes:
+      - ./whatsapp-data:/data
+
+  telegram:
+    build:
+      context: ./telegram
+      additional_contexts:
+        # Reuses the whisper.cpp binary compiled for the WhatsApp image.
+        whisper: service:whatsapp
+    image: telegram-reader:local
+    container_name: telegram
+    restart: unless-stopped
+    # Reachable only from other services on this compose network; no host port.
+    logging:
+      driver: json-file
+      options:
+        max-size: 10m
+        max-file: "3"
+    environment:
+      - TELEGRAM_API_ID=${TELEGRAM_API_ID:-}
+      - TELEGRAM_API_HASH=${TELEGRAM_API_HASH:-}
+      - WHISPER_MODEL=/models/ggml-small.bin
+      - WHISPER_LANGUAGE=auto
+    volumes:
+      - ./telegram-data:/data
+      - ./whatsapp-data/models:/models:ro
