@@ -77,4 +77,35 @@ assert.equal(r.mapped[0].body.properties.Source.select.name, 'Gmail');
 assert.match(r.output.items[0].details, /correo de Banco <alerts@banco\.example>/);
 r = run([{ ...base, existing_task_id: null, status: 'to_do', title: 'Enviar informe', sources: [mail('gmail:personal:t2', 'e2', 'Le envío el informe el lunes sin falta')] }]);
 assert.equal(r.mapped[0].body.properties.Status.select.name, 'To do');
+
+// 9. A verified Bitbucket or Jira notification can close the task for the same PR or ticket; nothing else can.
+known['pr-task'] = { title: 'Address walter.s requested changes on PR #23583 (HD-5261 Lead Group Key)', status: 'In progress', type: 'My action', area: 'Hyros/Ensolvers', counterpart: 'walter.s', due: '' };
+const bitbucket = (id, text, signed_by = 'bitbucket.org') => {
+  index['gmail:hyros:t9/' + id] = { from_me: false, sender: 'Walter <pullrequests-reply@bitbucket.org>', text, context: false, ...(signed_by ? { signed_by } : {}) };
+  return { ...base, existing_task_id: 'pr-task', title: known['pr-task'].title, type: 'my_action', status: 'done', counterpart: 'walter.s',
+    sources: [{ chat_jid: 'gmail:hyros:t9', chat_name: 'PR', message_id: id, sender: 'x', timestamp: '2026-12-10T10:00:00Z', quote: text.split('\n').at(-1).trim() }] };
+};
+const merged = 'Subject: [Bitbucket] Pull request #23583: HD-5261: Lead Group Key (markethero/services)\n    Walter merged pull request #23583';
+r = run([bitbucket('b1', merged)]);
+assert.equal(r.mapped[0].update_body.properties.Status.select.name, 'Done');
+assert.match(r.mapped[0].append_body.children[0].paragraph.rich_text[0].text.content, /Cerrada por notificación verificada de bitbucket\.org/);
+// Not signed by Bitbucket, or about another PR, or not a merge: held for review.
+for (const item of [
+  bitbucket('b2', merged, null),
+  bitbucket('b3', merged, 'evil.example'),
+  bitbucket('b4', merged.replace(/23583/g, '24000').replace('HD-5261', 'HD-9999')),
+  bitbucket('b5', 'Subject: [Bitbucket] Pull request #23583: HD-5261: Lead Group Key\n    Walter commented: this can be merged after the fix'),
+]) {
+  r = run([item]);
+  assert.equal(r.mapped[0].update_body.properties.Status.select.name, 'To review', item.sources[0].message_id);
+}
+const jira = (id, text) => {
+  index['gmail:hyros:t9/' + id] = { from_me: false, sender: 'Jira <jira@markethero.atlassian.net>', text, context: false, signed_by: 'atlassian.net' };
+  return { ...bitbucket(id, text, 'atlassian.net'), sources: [{ chat_jid: 'gmail:hyros:t9', chat_name: 'Jira', message_id: id, sender: 'x', timestamp: '2026-12-10T10:00:00Z', quote: text.split('\n').at(-1).trim() }] };
+};
+r = run([jira('j1', 'Subject: [JIRA] (HD-5261) Lead Group Key\n    Mica changed Status: In Review → Done')]);
+assert.equal(r.mapped[0].update_body.properties.Status.select.name, 'Done');
+r = run([jira('j2', 'Subject: [JIRA] (HD-5261) Lead Group Key\n    Mica commented: once this is done we can ship')]);
+assert.equal(r.mapped[0].update_body.properties.Status.select.name, 'To review');
+
 console.log('all guard cases pass');

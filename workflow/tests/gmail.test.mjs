@@ -110,3 +110,19 @@ r = run({ list: { messages: [{ id: 'e1' }] }, fetched: [{ error: { message: 'boo
 assert.equal(position(r, 'personal'), undefined);
 
 console.log('gmail ok');
+
+// Gmail's own verdict, the first Authentication-Results header, says which domain really sent an email.
+const signed = (headers) => {
+  const message = email({ id: 's1', at: '2026-12-10T10:30:00Z', from: 'Bitbucket <pullrequests-reply@bitbucket.org>', subject: '[Bitbucket] Pull request #23583: HD-5261', parts: [plain('Walter merged pull request #23583')] });
+  message.payload.headers.push(...headers.map((value) => ({ name: 'Authentication-Results', value })));
+  return run({ list: { messages: [{ id: 's1' }] }, fetched: [message] }).message_index['gmail:personal:t1/s1'].signed_by;
+};
+const GMAIL_PASS = 'mx.google.com;\r\n       dkim=pass header.i=@bitbucket.org header.s=x;\r\n       dmarc=pass (p=REJECT sp=REJECT dis=NONE) header.from=bitbucket.org';
+assert.equal(signed([GMAIL_PASS]), 'bitbucket.org');
+assert.equal(signed([GMAIL_PASS.replace('dmarc=pass', 'dmarc=fail')]), undefined);
+// A header written by the sender comes after Gmail's own and is ignored.
+assert.equal(signed(['mx.google.com; dmarc=fail header.from=bitbucket.org', GMAIL_PASS]), undefined);
+assert.equal(signed(['evil.example; dmarc=pass header.from=bitbucket.org']), undefined);
+assert.equal(signed([]), undefined);
+
+console.log('gmail signatures ok');

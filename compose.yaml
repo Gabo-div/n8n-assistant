@@ -99,6 +99,6 @@ services:
         max-file: "3"
     environment:
       - CLAUDE_CODE_OAUTH_TOKEN=${CLAUDE_CODE_OAUTH_TOKEN:-}
-      - CLAUDE_MODEL=${CLAUDE_MODEL:-opus}
+      - CLAUDE_MODEL=${CLAUDE_MODEL:-haiku}
     tmpfs:
       - /home/node:uid=1000,gid=1000

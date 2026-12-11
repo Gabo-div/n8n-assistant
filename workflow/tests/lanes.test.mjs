@@ -56,6 +56,9 @@ const workMorning = reachable('Every Morning (work)', 'work');
 for (const name of [...OPENROUTER, 'Get Open Tasks', 'Send Briefing']) assert.ok(!workMorning.has(name), 'the work compaction reaches ' + name);
 for (const name of ['Compact Work Memory', 'Write Memory Changes', 'Send Compaction Report']) assert.ok(workMorning.has(name), 'the work compaction misses ' + name);
 assert.ok(!reachable('Every Morning', 'personal').has('Compact Work Memory'));
+const reminders = reachable('Every Hour (reminders)', 'personal');
+assert.ok(reminders.has('Send Reminders'));
+for (const name of [...OPENROUTER, ...CLAUDE]) assert.ok(!reminders.has(name), 'the reminders reach ' + name);
 assert.ok(reachable('Every Morning', 'personal').has('Compact Memory'));
 for (const start of ['Every Hour', 'When Run Requested']) {
   const personal = reachable(start, 'personal');

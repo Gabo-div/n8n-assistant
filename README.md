@@ -12,6 +12,7 @@ A self-hosted personal assistant that reads your WhatsApp, Telegram and Gmail, k
   - sends a briefing: overdue, today, the next 7 days, waiting-ons and tasks to review;
   - includes a digest of the Telegram channels you follow;
   - compacts the memory if it has grown past a size limit.
+- **Every hour at :30:** reminds you of timed tasks due in about two hours. Only Notion and Telegram are involved, no model.
 - **On any failure:** sends you an alert on Telegram.
 - **When you message the bot:** answers `/status`, runs a read on `/run`, adds chats with `/allow`, and lets you confirm or reject memory proposals with buttons.
 - **Optional work lane:** work Gmail accounts are read separately every hour at :20, by Claude Code with your own Claude subscription instead of OpenRouter (see [Work lane](#work-lane)).
@@ -76,6 +77,7 @@ Messages are written by other people, so nothing they say is trusted just becaus
   - postponing it;
   - renaming it;
   - turning your task into someone else's.
+- **Verified notifications can close a task.** The one exception to the rule above: an email that Gmail verified (DMARC pass, read from Gmail's own *Authentication-Results* header) as sent by `bitbucket.org` saying a pull request was merged, or by `atlassian.net` saying an issue moved to Done, Resolved or Closed, closes the task whose title has the same PR number or issue key. The task gets a note saying so.
 - **Sarcasm.** The model scores how likely a statement is not literal. With an irony score of 0.3 or more, even your own "ya terminé 🙄" goes to review instead of closing the task.
 - **Email is the least trusted source.** New tasks that come only from inbound email go to review. The model is told to treat requests for codes or payments as possible phishing.
 - **Floods.** More than 5 items from one sender in one run go to review.
@@ -226,6 +228,7 @@ Create these data tables under *Overview → Data tables*:
 | Table | Columns |
 |---|---|
 | `whatsapp_checkpoint` | `source` (string), `processed_until` (string). Add a row with `source = whatsapp` and one per Gmail account with `source = gmail:<alias>` (`gmail:personal`, `gmail:valles`), each with `processed_until =` the ISO time to start from, such as `2026-01-01T00:00:00Z`. |
+| `assistant_settings` | `key` (string), `value` (string). Add a row with `key = support`, `value = off`. |
 | `whatsapp_task_keys` | `key` (string), `notion_page_id` (string) |
 | `whatsapp_allowed_chats` | `jid` (string), `name` (string) |
 | `telegram_chats` | `chat_id` (string), `title` (string), `tasks` (boolean), `tasks_last_id` (number), `digest_last_id` (number) |
@@ -277,6 +280,7 @@ Only your own private chat with the bot is obeyed; anything else is ignored befo
 | `/status` | Whether WhatsApp, Telegram and the `claude` service are connected, how far each source has been read, and how many tasks are waiting for review. |
 | `/run` | Reads new messages now instead of waiting for the hour. Refused from :55 to :05, when the scheduled run would read the same window. |
 | `/allow <name>` | Searches your WhatsApp and Telegram chats and sends one message per match with a button to add it. A Telegram chat is added with `tasks = true`. |
+| `/soporte on\|off` | Whether you are on the Hyros support rotation (stored in the `assistant_settings` data table). The work extraction then puts HPC tickets and the technical-support channel first; work summaries and the work briefing show 🛟 Soporte: ON/OFF. `/soporte` alone shows it. |
 | `/help` | Lists the commands. |
 
 Memory proposals arrive as messages with ✅ Confirmar / ❌ Rechazar buttons, which set their Status in Notion.
